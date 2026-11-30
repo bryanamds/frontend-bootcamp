@@ -41,12 +41,19 @@ export default function Navbar() {
 						</li>
 					</ul>
 				</div>
-				<div className="navbar-end">
+				<div className="navbar-end flex gap-4">
+					<Link href="/register" className="btn">
+						Register
+					</Link>
+					<Link href="/login" className="btn">
+						Login
+					</Link>
+
 					<a
 						className="btn btn-neutral"
 						href="https://github.com/bryanamds/frontend-bootcamp/tree/main/assignment-others"
 					>
-						Github link
+						Repo
 					</a>
 				</div>
 			</div>
