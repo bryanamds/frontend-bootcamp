@@ -1,9 +1,8 @@
-import getDatabase from "@/lib/firebase";
+import { db } from "@/lib/firebase";
 import { doc, getDoc } from "firebase/firestore";
 
 export default async function PostDetail({ params }: { params: Promise<{ id: string }> }) {
 	const { id } = await params;
-	const db = getDatabase();
 
 	const postSnapshot = await getDoc(doc(db, "posts", id));
 

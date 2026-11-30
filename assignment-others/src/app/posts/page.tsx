@@ -2,7 +2,7 @@
 import PostCard from "@/components/PostCard";
 import { useEffect, useState } from "react";
 import { collection, onSnapshot, type Timestamp } from "firebase/firestore";
-import getDatabase from "@/lib/firebase";
+import { db } from "@/lib/firebase";
 
 interface Post {
 	id: string;
@@ -26,8 +26,6 @@ export default function PostsPage() {
 		};
 
 		try {
-			const db = getDatabase();
-
 			unsubscribe = onSnapshot(
 				collection(db, "posts"),
 				(snapshot) => {
