@@ -2,13 +2,16 @@
 
 import { useState } from "react";
 import { signInWithEmailAndPassword } from "firebase/auth";
-import { auth } from "@/lib/firebase";
+import { auth, db } from "@/lib/firebase";
+import { doc, getDoc } from "firebase/firestore";
+import { useRouter } from "next/navigation";
 
 export default function LoginPage() {
 	const [email, setEmail] = useState("");
 	const [password, setPassword] = useState("");
 
 	const [error, setError] = useState("");
+	const router = useRouter();
 
 	async function handleLogin(e: React.SubmitEvent<HTMLFormElement>) {
 		e.preventDefault();
@@ -19,6 +22,22 @@ export default function LoginPage() {
 			const userCreds = await signInWithEmailAndPassword(auth, email, password);
 
 			const user = userCreds.user;
+
+			// fetching
+			const userDoc = await getDoc(doc(db, "users", user.uid));
+
+			if (!userDoc.exists()) {
+				throw new Error("User profile isn't found!");
+			}
+
+			const userData = userDoc.data();
+
+			// redirecting
+			if (userData.role === "admin") {
+				router.push("/admin/dashboard");
+			} else if (userData.role === "user") {
+				router.push("/user/profile");
+			}
 		} catch (error) {
 			setError("Login failed. Please try again.");
 			console.error(error);
@@ -33,8 +52,6 @@ export default function LoginPage() {
 			>
 				<h1 className="text-xl font-bold mb-3">Login</h1>
 
-				<label className="label">Email</label>
-
 				<input
 					type="email"
 					className="input w-full"
@@ -43,8 +60,6 @@ export default function LoginPage() {
 					onChange={(e) => setEmail(e.target.value)}
 					required
 				/>
-
-				<label className="label">Password</label>
 
 				<input
 					type="password"

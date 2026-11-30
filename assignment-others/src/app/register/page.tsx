@@ -6,6 +6,7 @@ import { createUserWithEmailAndPassword } from "firebase/auth";
 import { doc, setDoc } from "firebase/firestore";
 
 import { auth, db } from "@/lib/firebase";
+import { useRouter } from "next/navigation";
 
 export default function RegisterPage() {
 	const [username, setUsername] = useState("");
@@ -13,6 +14,7 @@ export default function RegisterPage() {
 	const [password, setPassword] = useState("");
 
 	const [error, setError] = useState("");
+	const router = useRouter();
 
 	async function handleRegister(e: React.SubmitEvent<HTMLFormElement>) {
 		e.preventDefault();
@@ -20,21 +22,22 @@ export default function RegisterPage() {
 		setError("");
 
 		try {
-			// 1. Create account in Firebase Authentication
+			// create authenticated acc in firebase
+			// + get uid
 			const userCreds = await createUserWithEmailAndPassword(auth, email, password);
 
-			// 2. Get the user's unique ID
+			// get user from receipt
 			const user = userCreds.user;
 
-			// 3. Save additional information in Firestore
+			// save info in firestore
 			await setDoc(doc(db, "users", user.uid), {
 				username: username,
 				email: email,
 				role: "user",
 			});
 
-			// Firebase automatically logs them in after registration
-			// We can redirect them after this
+			// redirect to login
+			router.push("/login");
 		} catch (error) {
 			setError("Registration failed. Please try again.");
 			console.error(error);
