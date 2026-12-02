@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, SubmitEvent } from "react";
 import { addDoc, collection, deleteDoc, doc, onSnapshot, updateDoc } from "firebase/firestore";
 import EditTaskModal from "@/components/EditTaskModal";
+import { useLocalStorage } from "@/hooks/useLocalStorage";
 import { db } from "@/lib/firebase";
 
 interface Task {
@@ -10,67 +11,86 @@ interface Task {
 	name: string;
 }
 
+type SortOrder = "asc" | "desc";
+
+const tasksCollection = collection(db, "tasks");
+
 export default function TasksPage() {
 	const [tasks, setTasks] = useState<Task[]>([]);
+	const [sortOrder, setSortOrder] = useLocalStorage<SortOrder>("tasks-sort-order", "asc");
 	const [newTaskName, setNewTaskName] = useState("");
 	const [loading, setLoading] = useState(true);
-	const [error, setError] = useState("");
 	const [addingTask, setAddingTask] = useState(false);
 	const [deletingTaskId, setDeletingTaskId] = useState<string | null>(null);
 	const [editingTask, setEditingTask] = useState<Task | null>(null);
+	const [error, setError] = useState("");
+
+	const sortedTasks = useMemo(
+		() =>
+			[...tasks].sort((a, b) => {
+				const result = a.name.localeCompare(b.name, undefined, {
+					sensitivity: "base",
+				});
+				return sortOrder === "asc" ? result : -result;
+			}),
+		[tasks, sortOrder],
+	);
 
 	useEffect(() => {
-		const unsubscribe = onSnapshot(
-			collection(db, "tasks"),
+		return onSnapshot(
+			tasksCollection,
 			(snapshot) => {
-				const taskRecords = snapshot.docs.map((taskDocument) => ({
-					id: taskDocument.id,
-					name: taskDocument.data().name,
+				const records = snapshot.docs.map((item) => ({
+					id: item.id,
+					name: item.data().name,
 				}));
 
-				setTasks(taskRecords.filter((task): task is Task => typeof task.name === "string"));
+				const validTasks = records.filter(
+					(task): task is Task => typeof task.name === "string",
+				);
+
+				setTasks(validTasks);
 				setError(
-					taskRecords.some((task) => typeof task.name !== "string")
-						? "Some task records are missing a valid name and could not be displayed."
-						: "",
+					validTasks.length !== records.length ? "Some tasks have invalid names." : "",
 				);
 				setLoading(false);
 			},
-			(snapshotError) => {
-				console.error("Could not load tasks from Firestore.", snapshotError);
+			(error) => {
+				console.error(error);
 				setError("Could not load tasks. Please try again later.");
 				setLoading(false);
 			},
 		);
-
-		return unsubscribe;
 	}, []);
 
-	async function handleAddTask(event: FormEvent<HTMLFormElement>) {
+	async function handleAddTask(event: SubmitEvent<HTMLFormElement>) {
 		event.preventDefault();
+
 		const name = newTaskName.trim();
 		if (!name) return;
 
 		setAddingTask(true);
 		setError("");
+
 		try {
-			await addDoc(collection(db, "tasks"), { name });
+			await addDoc(tasksCollection, { name });
 			setNewTaskName("");
-		} catch (addError) {
-			console.error("Could not add task to Firestore.", addError);
+		} catch (error) {
+			console.error(error);
 			setError("Could not add the task. Please try again.");
 		} finally {
 			setAddingTask(false);
 		}
 	}
 
-	async function handleDeleteTask(taskId: string) {
-		setDeletingTaskId(taskId);
+	async function handleDeleteTask(id: string) {
+		setDeletingTaskId(id);
 		setError("");
+
 		try {
-			await deleteDoc(doc(db, "tasks", taskId));
-		} catch (deleteError) {
-			console.error("Could not delete task from Firestore.", deleteError);
+			await deleteDoc(doc(db, "tasks", id));
+		} catch (error) {
+			console.error(error);
 			setError("Could not delete the task. Please try again.");
 		} finally {
 			setDeletingTaskId(null);
@@ -81,10 +101,12 @@ export default function TasksPage() {
 		if (!editingTask) return;
 
 		try {
-			await updateDoc(doc(db, "tasks", editingTask.id), { name: name.trim() });
+			await updateDoc(doc(db, "tasks", editingTask.id), {
+				name: name.trim(),
+			});
 			setEditingTask(null);
-		} catch (updateError) {
-			console.error("Could not update task in Firestore.", updateError);
+		} catch (error) {
+			console.error(error);
 			throw new Error("Could not update the task. Please try again.");
 		}
 	}
@@ -99,13 +121,13 @@ export default function TasksPage() {
 					<span className="label-text mb-2 font-medium">Task name</span>
 					<input
 						className="input input-bordered w-full bg-base-100"
-						type="text"
 						placeholder="What do you need to do?"
 						value={newTaskName}
 						onChange={(event) => setNewTaskName(event.target.value)}
 						required
 					/>
 				</label>
+
 				<button
 					className="btn btn-primary w-full sm:w-auto"
 					type="submit"
@@ -125,10 +147,27 @@ export default function TasksPage() {
 				aria-label="Task list"
 				className="overflow-hidden rounded-box border border-base-300 bg-base-100 shadow-sm"
 			>
-				<div className="flex items-center justify-between gap-3 border-b border-base-300 px-4 py-4 sm:px-6">
+				<div className="flex flex-wrap items-center justify-between gap-3 border-b border-base-300 px-4 py-4 sm:px-6">
 					<h2 className="text-lg font-semibold">Your tasks</h2>
-					<span className="badge badge-ghost">{tasks.length}</span>
+
+					<div className="flex items-center gap-3">
+						<label className="flex items-center gap-2 text-sm">
+							<span>Sort</span>
+							<select
+								className="select select-bordered select-sm"
+								value={sortOrder}
+								onChange={(event) => setSortOrder(event.target.value as SortOrder)}
+								aria-label="Sort tasks"
+							>
+								<option value="asc">A to Z</option>
+								<option value="desc">Z to A</option>
+							</select>
+						</label>
+
+						<span className="badge badge-ghost">{tasks.length}</span>
+					</div>
 				</div>
+
 				<div className="overflow-x-auto">
 					<table className="table min-w-lg">
 						<thead>
@@ -138,28 +177,23 @@ export default function TasksPage() {
 								<th className="w-48 text-right">Actions</th>
 							</tr>
 						</thead>
+
 						<tbody>
 							{loading ? (
 								<tr>
-									<td
-										colSpan={3}
-										className="py-10 text-center text-base-content/70"
-									>
-										<span className="loading loading-spinner loading-md mr-2 align-middle" />
+									<td colSpan={3} className="py-10 text-center">
+										<span className="loading loading-spinner loading-md mr-2" />
 										Loading tasks...
 									</td>
 								</tr>
-							) : tasks.length === 0 ? (
+							) : sortedTasks.length === 0 ? (
 								<tr>
-									<td
-										colSpan={3}
-										className="py-10 text-center text-base-content/70"
-									>
+									<td colSpan={3} className="py-10 text-center">
 										No tasks yet. Add one above to get started.
 									</td>
 								</tr>
 							) : (
-								tasks.map((task, index) => (
+								sortedTasks.map((task, index) => (
 									<tr key={task.id}>
 										<th className="font-normal text-base-content/60">
 											{index + 1}
@@ -173,16 +207,15 @@ export default function TasksPage() {
 													type="button"
 													className="btn btn-sm btn-outline"
 													onClick={() => setEditingTask(task)}
-													aria-label={`Update ${task.name}`}
 												>
 													Update
 												</button>
+
 												<button
 													type="button"
 													className="btn btn-sm btn-error btn-outline"
 													onClick={() => handleDeleteTask(task.id)}
 													disabled={deletingTaskId === task.id}
-													aria-label={`Delete ${task.name}`}
 												>
 													{deletingTaskId === task.id
 														? "Deleting..."
