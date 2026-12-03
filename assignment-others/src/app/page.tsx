@@ -45,7 +45,7 @@ export default function Page() {
 			<Divider />
 			<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
 				<HookCard title="useState">
-					<p className="">Counter: {count}</p>
+					<p data-testid="count">Counter: {count}</p>
 					<button onClick={() => setCount(count + 1)} className="btn">
 						Add 1 (also resets joke)
 					</button>
